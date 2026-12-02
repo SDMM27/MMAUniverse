@@ -33,6 +33,7 @@ import { conservativeRating, DEFAULT_GLICKO_PARAMS } from '../lib/rating/glicko-
 import { loadProspectPrior } from './prospect-data';
 import { homeDivision, isEligibleInDivision, divisionDisplayScores, poundForPoundScores, capChallengersBelowChampion } from '../lib/rating/display-scores';
 import { classifyStyles, decayedTotals, type StyleSample } from '../lib/rating/style-archetype';
+import { ufcStatsMethod } from '../lib/analytics';
 import { predictProbability } from '../lib/rating/logistic-regression';
 import { loadWinPredictor } from '../lib/rating/win-predictor-model';
 import { poundForPoundList, weekStartIso } from '../lib/rating/weekly-trend';
@@ -507,6 +508,9 @@ async function main() {
       .sort((a, b) => (a.event_date! < b.event_date! ? -1 : a.event_date! > b.event_date! ? 1 : 0))
       .map((row) => ({
         seconds: minutesFought(row.finish_round, row.finish_time) * 60,
+        fights: 1,
+        koWins: row.result === 'win' && ufcStatsMethod(row.method) === 'ko' ? 1 : 0,
+        subWins: row.result === 'win' && ufcStatsMethod(row.method) === 'sub' ? 1 : 0,
         takedownsLanded: row.takedowns_landed,
         controlSeconds: row.control_time_seconds ?? 0,
         groundLanded: row.sig_strikes_ground_landed,

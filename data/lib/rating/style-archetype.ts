@@ -16,6 +16,8 @@
 //     of cage time, so a short UFC career can't produce an extreme rate;
 //  3. each rate z-scored within the reference pool, axes built from them,
 //     then every axis re-standardized so they all have the same spread;
+//     Win-method shares (KO/TKO wins, submission wins per fight) are shrunk
+//     the same way by PRIOR_FIGHTS fights at the pool's average;
 //  4. the strongest axis wins only if it clears AXIS_THRESHOLD and an
 //     absolute floor (~top quarter of UFC careers since 2005) -- otherwise
 //     "Polyvalent".
@@ -31,9 +33,16 @@ export const STYLE_LABELS = {
 
 export type StyleLabel = (typeof STYLE_LABELS)[keyof typeof STYLE_LABELS];
 
-/** One fight's raw counts (strikes are landed significant strikes). */
+/**
+ * One fight's raw counts (strikes are landed significant strikes). koWins and
+ * subWins are 1 if the fighter won that fight by KO/TKO or submission, and
+ * fights is 1 per fight, so decayedTotals() sums them like the other counts.
+ */
 export type StyleSample = {
   seconds: number;
+  fights: number;
+  koWins: number;
+  subWins: number;
   takedownsLanded: number;
   controlSeconds: number;
   groundLanded: number;
@@ -47,6 +56,7 @@ export type StyleSample = {
 
 export const DECAY = 0.9; // a fight's weight halves every ~6.5 fights
 export const PRIOR_SECONDS = 45 * 60;
+export const PRIOR_FIGHTS = 5; // a finish is a rarer, noisier event than a strike count: one in 3 fights must not make a style
 export const AXIS_THRESHOLD = 0.6;
 export const MIN_FIGHTS = 3;
 export const MIN_SECONDS = 15 * 60;
@@ -66,19 +76,23 @@ type Rates = {
   controlShare: number;
   clinchShare: number;
   distanceShare: number;
+  koWinShare: number;
+  subWinShare: number;
 };
 
-// Per 15 minutes, except the *Share fields (0-1).
+// Per 15 minutes, except the *Share fields (0-1). A finisher can clear the
+// floor on its win results alone: a fighter who stops opponents with strike
+// flurries rarely scores an official knockdown first.
 const FLOORS: Record<Axis, (r: Rates) => boolean> = {
   grappling: (r) => r.takedowns >= 1.8 || r.controlShare >= 0.25,
-  submission: (r) => r.submissions >= 0.8,
+  submission: (r) => r.submissions >= 0.8 || r.subWinShare >= 0.25,
   distance: (r) => r.distanceShare >= 0.65,
-  power: (r) => r.knockdowns >= 0.45,
+  power: (r) => r.knockdowns >= 0.45 || r.koWinShare >= 0.35,
   clinch: (r) => r.clinchShare >= 0.19,
 };
 
 const EMPTY: StyleSample = {
-  seconds: 0, takedownsLanded: 0, controlSeconds: 0, groundLanded: 0, submissionAttempts: 0,
+  seconds: 0, fights: 0, koWins: 0, subWins: 0, takedownsLanded: 0, controlSeconds: 0, groundLanded: 0, submissionAttempts: 0,
   distanceLanded: 0, headLanded: 0, clinchLanded: 0, knockdowns: 0, sigLanded: 0,
 };
 const KEYS = Object.keys(EMPTY) as (keyof StyleSample)[];
@@ -97,6 +111,10 @@ function shrunkRates(totals: StyleSample, pool: StyleSample): Rates {
     const poolRate = pool.seconds > 0 ? pool[key] / pool.seconds : 0;
     return ((totals[key] + poolRate * PRIOR_SECONDS) / (totals.seconds + PRIOR_SECONDS)) * 900;
   };
+  const perFight = (key: 'koWins' | 'subWins') => {
+    const poolShare = pool.fights > 0 ? pool[key] / pool.fights : 0;
+    return (totals[key] + poolShare * PRIOR_FIGHTS) / (totals.fights + PRIOR_FIGHTS);
+  };
   const sig = rate('sigLanded');
   const clinch = rate('clinchLanded');
   const distance = rate('distanceLanded');
@@ -113,6 +131,8 @@ function shrunkRates(totals: StyleSample, pool: StyleSample): Rates {
     controlShare: control / 900,
     clinchShare: sig > 0 ? clinch / sig : 0,
     distanceShare: sig > 0 ? distance / sig : 0,
+    koWinShare: perFight('koWins'),
+    subWinShare: perFight('subWins'),
   };
 }
 
@@ -152,12 +172,13 @@ export function classifyStyles(candidates: StyleCandidate[]): Map<number, StyleL
   const zs = {
     takedowns: z('takedowns'), control: z('control'), ground: z('ground'), submissions: z('submissions'),
     distance: z('distance'), head: z('head'), clinch: z('clinch'), clinchShare: z('clinchShare'), knockdowns: z('knockdowns'),
+    koWinShare: z('koWinShare'), subWinShare: z('subWinShare'),
   };
   const rawAxes = (r: Rates): Record<Axis, number> => ({
     grappling: (zs.takedowns(r.takedowns) + zs.control(r.control) + zs.ground(r.ground)) / 3,
-    submission: zs.submissions(r.submissions),
+    submission: (zs.submissions(r.submissions) + zs.subWinShare(r.subWinShare)) / 2,
     distance: (zs.distance(r.distance) + zs.head(r.head)) / 2,
-    power: zs.knockdowns(r.knockdowns),
+    power: (zs.knockdowns(r.knockdowns) + zs.koWinShare(r.koWinShare)) / 2,
     clinch: (zs.clinch(r.clinch) + zs.clinchShare(r.clinchShare)) / 2,
   });
   const refAxes = refRates.map(rawAxes);

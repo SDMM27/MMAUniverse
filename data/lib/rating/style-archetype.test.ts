@@ -6,7 +6,7 @@ import { classifyStyles, decayedTotals, STYLE_LABELS, type StyleCandidate, type 
 // A 15-minute fight of an "average" fighter: mostly distance striking, a bit of everything.
 function fight(overrides: Partial<StyleSample> = {}): StyleSample {
   return {
-    seconds: 900, takedownsLanded: 1, controlSeconds: 120, groundLanded: 4, submissionAttempts: 0.2,
+    seconds: 900, fights: 1, koWins: 0.15, subWins: 0.1, takedownsLanded: 1, controlSeconds: 120, groundLanded: 4, submissionAttempts: 0.2,
     distanceLanded: 30, headLanded: 25, clinchLanded: 5, knockdowns: 0.2, sigLanded: 40,
     ...overrides,
   };
@@ -21,6 +21,7 @@ function jittered(i: number): StyleSample {
     takedownsLanded: f.takedownsLanded * j(1), controlSeconds: f.controlSeconds * j(2), groundLanded: f.groundLanded * j(3),
     submissionAttempts: f.submissionAttempts * j(4), distanceLanded: f.distanceLanded * j(5), headLanded: f.headLanded * j(6),
     clinchLanded: f.clinchLanded * j(7), knockdowns: f.knockdowns * j(8),
+    koWins: f.koWins * j(9), subWins: f.subWins * j(10),
   };
 }
 
@@ -61,8 +62,25 @@ test('a real submission hunter is labelled Spécialiste soumission', () => {
 
 test('one quick knockout in a short career is shrunk toward the average', () => {
   // 3 fights, one ended by a single knockdown after 2 minutes: a huge raw rate, not a puncher yet.
-  const short = candidate(100, [fight(), fight(), fight({ knockdowns: 1, seconds: 120 })]);
+  const short = candidate(100, [fight(), fight(), fight({ knockdowns: 1, koWins: 1, seconds: 120 })]);
   assert.notEqual(classifyStyles([...pool(), short]).get(100), STYLE_LABELS.power);
+});
+
+test('a finisher who wins by KO/TKO without many official knockdowns is labelled Puncheur (KO)', () => {
+  // Stoppages on strike flurries: 4 KO/TKO wins in 6 fights, knockdowns at the pool's average.
+  const finisher = candidate(100, Array.from({ length: 6 }, (_, i) => fight({ koWins: i % 3 === 0 ? 0 : 1 })));
+  assert.equal(classifyStyles([...pool(), finisher]).get(100), STYLE_LABELS.power);
+});
+
+test('a fighter who wins by submission often is labelled Spécialiste soumission even with few attempts', () => {
+  // 3 submission wins in 6 fights, attempts under the absolute floor.
+  const finisher = candidate(100, Array.from({ length: 6 }, (_, i) => fight({ submissionAttempts: 0.6, subWins: i % 2 })));
+  assert.equal(classifyStyles([...pool(), finisher]).get(100), STYLE_LABELS.submission);
+});
+
+test('one submission win in a short career is shrunk toward the average', () => {
+  const short = candidate(100, [fight(), fight(), fight({ subWins: 1, submissionAttempts: 1 })]);
+  assert.notEqual(classifyStyles([...pool(), short]).get(100), STYLE_LABELS.submission);
 });
 
 test('an average fighter is Polyvalent', () => {

@@ -120,7 +120,8 @@ export default function Page() {
           Chaque combattant qui compte au moins 3 combats UFC reçoit un profil de style : lutteur / contrôleur,
           spécialiste soumission, frappeur de distance, puncheur (KO), clincheur / pression ou polyvalent. Il est
           déterminé automatiquement à partir de ses statistiques UFC (takedowns, temps de contrôle, frappes au sol,
-          tentatives de soumission, frappes à distance, knockdowns, frappes au clinch), en donnant plus de poids à
+          tentatives de soumission, frappes à distance, knockdowns, frappes au clinch, part de victoires par KO/TKO et
+          par soumission), en donnant plus de poids à
           ses combats récents, et comparé aux combattants actifs de sa catégorie. Un style n&apos;est attribué que si
           le trait ressort nettement et atteint un niveau élevé dans l&apos;absolu : quelques tentatives de soumission
           chez un poids lourd ne suffisent pas à en faire un spécialiste. Sinon, le combattant est polyvalent.
