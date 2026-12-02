@@ -183,3 +183,39 @@ export function predictOutcomes(
   }
   return lines;
 }
+
+export type DrawnOutcome = {
+  corner: 'A' | 'B';
+  method: FinishMethod;
+  round: number | null; // null for a decision
+};
+
+/**
+ * One possible ending drawn from predictOutcomes' lines: each (winner, method,
+ * round) comes up as often as the model expects it. `random` is a number in
+ * [0, 1) -- Math.random() in the UI, fixed values in tests.
+ */
+export function drawOutcome(lines: OutcomeLine[], random: number): DrawnOutcome {
+  const total = lines.reduce((sum, line) => sum + line.probability, 0);
+  let target = Math.min(Math.max(random, 0), 1) * total;
+  for (const line of lines) {
+    if (line.method === 'dec') {
+      if (target < line.probability) return { corner: line.corner, method: 'dec', round: null };
+      target -= line.probability;
+      continue;
+    }
+    for (let i = 0; i < line.byRound.length; i++) {
+      if (target < line.byRound[i]) return { corner: line.corner, method: line.method, round: i + 1 };
+      target -= line.byRound[i];
+    }
+  }
+  // Rounding left `target` past the last slice: fall back to the last non-empty outcome.
+  for (let j = lines.length - 1; j >= 0; j--) {
+    const line = lines[j];
+    if (line.probability <= 0) continue;
+    if (line.method === 'dec') return { corner: line.corner, method: 'dec', round: null };
+    const last = line.byRound.reduce((best, p, i) => (p > 0 ? i : best), 0);
+    return { corner: line.corner, method: line.method, round: last + 1 };
+  }
+  throw new Error('drawOutcome: no outcome has a positive probability');
+}

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildSimulatorPath, matchSimulatorFighter, parseSimulatorParams } from './simulator-params';
+import { buildSimulatorPath, matchSimulatorFighter, parseSimulatorParams, simulatorSelectionForFight } from './simulator-params';
 
 const fighters = [
   { fighter_id: 1, fighter_name: 'Alex Pereira', weight_class: 'Light Heavyweight' },
@@ -46,4 +46,13 @@ test('matchSimulatorFighter matches by id, then by unique name', () => {
   assert.equal(matchSimulatorFighter(fighters, { id: 77, name: 'alex  pereira' })?.fighter_id, 1);
   assert.equal(matchSimulatorFighter(fighters, { id: 77, name: 'Nobody' }), null);
   assert.equal(matchSimulatorFighter(fighters, null), null);
+});
+
+test('simulatorSelectionForFight needs two distinct, same-gender simulator fighters', () => {
+  const f = (id: number, name: string | null) => ({ id, name });
+  assert.deepEqual(simulatorSelectionForFight(fighters, { fighter1: f(1, 'Alex Pereira'), fighter2: f(99, 'Jiri Prochazka') }), { a: 1, b: 2 });
+  assert.equal(simulatorSelectionForFight(fighters, { fighter1: f(1, null), fighter2: f(98, 'Unknown') }), null);
+  assert.equal(simulatorSelectionForFight(fighters, { fighter1: f(1, null), fighter2: null }), null);
+  assert.equal(simulatorSelectionForFight(fighters, { fighter1: f(1, null), fighter2: f(3, null) }), null);
+  assert.equal(simulatorSelectionForFight(fighters, { fighter1: f(1, null), fighter2: f(1, null) }), null);
 });

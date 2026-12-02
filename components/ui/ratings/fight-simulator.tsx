@@ -12,7 +12,15 @@ import { SimulatorFighter } from '@/data/lib/definitions';
 import type { MainEventPrefill } from '@/data/lib/simulator-data';
 import { buildSimulatorPath } from '@/data/lib/simulator-params';
 import { fighterHref } from '@/data/lib/slug';
-import { FINISH_METHODS, contextMix, predictOutcomes, type FinishMethod } from '@/data/lib/rating/fight-outcome';
+import {
+  FINISH_METHODS,
+  contextMix,
+  drawOutcome,
+  predictOutcomes,
+  type DrawnOutcome,
+  type FinishMethod,
+  type OutcomeLine,
+} from '@/data/lib/rating/fight-outcome';
 import { FIGHT_OUTCOME_MODEL } from '@/data/lib/rating/fight-outcome-model';
 import { profileRates, type MatchupFactor, type MatchupPrediction } from '@/data/lib/rating/matchup-model';
 import { MATCHUP_MODEL } from '@/data/lib/rating/matchup-model-tuned';
@@ -124,6 +132,49 @@ function FighterPicker({
   );
 }
 
+// One concrete ending drawn at random from the model's probabilities, to make
+// the odds tangible: re-rolling shows the underdog win about as often as its
+// percentage says. Purely client-side; nothing is stored.
+function SimulatedEnding({ lines, name }: { lines: OutcomeLine[]; name: (corner: 'A' | 'B') => string }) {
+  const [draw, setDraw] = useState<DrawnOutcome | null>(null);
+  const [count, setCount] = useState(0);
+  const roll = () => {
+    setDraw(drawOutcome(lines, Math.random()));
+    setCount((c) => c + 1);
+  };
+
+  return (
+    <div className="border-2 border-ink p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-muted">Simuler le combat</p>
+        <button
+          type="button"
+          onClick={roll}
+          className="fx-cut inline-flex min-h-11 items-center bg-accent px-5 font-display text-lg uppercase text-accent-ink transition-transform duration-base ease-spring hover:-translate-y-0.5"
+        >
+          {draw ? 'Relancer' : "Simuler l'issue"}
+        </button>
+      </div>
+      <div aria-live="polite">
+        {draw && (
+          <p key={count} className="fx-in-left mt-3 flex items-center gap-2 text-lg text-ink">
+            <Swatch corner={draw.corner} />
+            <span>
+              <span className="font-bold">{name(draw.corner)}</span> gagne {METHOD_PHRASE[draw.method]}
+              {draw.round !== null ? ` au round ${draw.round}` : ''}
+            </span>
+          </p>
+        )}
+      </div>
+      <p className="mt-2 text-xs text-muted">
+        {draw
+          ? `Simulation n° ${count}. Une issue possible, tirée au sort selon les probabilités ci-dessous : relance pour voir chaque scénario revenir à peu près aussi souvent que son pourcentage.`
+          : 'Tire au sort une issue possible (vainqueur, méthode, round) selon les probabilités ci-dessous.'}
+      </p>
+    </div>
+  );
+}
+
 // How it ends, given P(A wins): the six (winner, method) outcomes and when the
 // finishes come. See data/lib/rating/fight-outcome.ts for the model.
 function OutcomeBreakdown({ a, b, winA, rounds }: { a: SimulatorFighter; b: SimulatorFighter; winA: number; rounds: 3 | 5 }) {
@@ -160,6 +211,7 @@ function OutcomeBreakdown({ a, b, winA, rounds }: { a: SimulatorFighter; b: Simu
 
   return (
     <div className="mt-6 flex flex-col gap-8 border-t border-line pt-5">
+      <SimulatedEnding key={`${a.fighter_id}-${b.fighter_id}-${rounds}`} lines={lines} name={name} />
       <div>
         <p className="font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-muted">Scénario le plus probable</p>
         <p className="mt-1 text-lg text-ink">

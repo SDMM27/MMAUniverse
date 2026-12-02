@@ -5,10 +5,12 @@ import {
   classifyMethod,
   combineProfiles,
   contextMix,
+  drawOutcome,
   emptyProfile,
   predictFinishRound,
   predictMethod,
   predictOutcomes,
+  type OutcomeLine,
   type FightOutcomeModel,
 } from './fight-outcome';
 
@@ -101,4 +103,39 @@ test('the six outcomes add up to 1 and each corner to its win odds', () => {
     if (line.method === 'dec') assert.equal(line.byRound.length, 0);
     else assert.ok(Math.abs(sum(line.byRound) - line.probability) < 1e-12);
   }
+});
+
+const drawLines: OutcomeLine[] = [
+  { corner: 'A', method: 'ko', probability: 0.3, byRound: [0.2, 0.1, 0] },
+  { corner: 'A', method: 'sub', probability: 0, byRound: [0, 0, 0] },
+  { corner: 'A', method: 'dec', probability: 0.3, byRound: [] },
+  { corner: 'B', method: 'ko', probability: 0.1, byRound: [0, 0, 0.1] },
+  { corner: 'B', method: 'sub', probability: 0, byRound: [0, 0, 0] },
+  { corner: 'B', method: 'dec', probability: 0.3, byRound: [] },
+];
+
+test('drawOutcome walks the (winner, method, round) slices in order', () => {
+  assert.deepEqual(drawOutcome(drawLines, 0), { corner: 'A', method: 'ko', round: 1 });
+  assert.deepEqual(drawOutcome(drawLines, 0.25), { corner: 'A', method: 'ko', round: 2 });
+  assert.deepEqual(drawOutcome(drawLines, 0.45), { corner: 'A', method: 'dec', round: null });
+  assert.deepEqual(drawOutcome(drawLines, 0.65), { corner: 'B', method: 'ko', round: 3 });
+  assert.deepEqual(drawOutcome(drawLines, 0.99), { corner: 'B', method: 'dec', round: null });
+});
+
+test('drawOutcome never returns an impossible outcome, even at the edges', () => {
+  assert.deepEqual(drawOutcome(drawLines, 1), { corner: 'B', method: 'dec', round: null });
+  for (let i = 0; i < 1000; i++) {
+    const { corner, method, round } = drawOutcome(drawLines, i / 1000);
+    const line = drawLines.find((l) => l.corner === corner && l.method === method)!;
+    assert.ok(line.probability > 0);
+    if (round !== null) assert.ok(line.byRound[round - 1] > 0);
+  }
+});
+
+test('drawOutcome frequencies follow the predicted probabilities', () => {
+  const lines = predictOutcomes(0.7, emptyProfile(), emptyProfile(), model.globalMix, 3, model);
+  const n = 20000;
+  let winsA = 0;
+  for (let i = 0; i < n; i++) if (drawOutcome(lines, (i + 0.5) / n).corner === 'A') winsA++;
+  assert.ok(Math.abs(winsA / n - 0.7) < 0.001);
 });
