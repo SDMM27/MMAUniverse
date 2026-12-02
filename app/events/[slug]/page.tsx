@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { fetchEventsByOrg } from '@/data/lib/data';
+import { fetchEventsByOrg, fetchSimulatorFighters } from '@/data/lib/data';
 import { getEvent, getEventFights } from '@/data/lib/page-data';
 import { DEFAULT_OG_IMAGE, OPEN_GRAPH_BASE, eventMetadataDescription } from '@/data/lib/seo-utils';
 import { getSiteUrl } from '@/data/lib/site-url';
@@ -9,11 +9,13 @@ import { breadcrumbJsonLd, sportsEventJsonLd } from '@/data/lib/structured-data'
 import { displayEventName, formatEventDate, formatEventTime } from '@/data/lib/event-utils';
 import { splitMainEvent } from '@/data/lib/fight-utils';
 import { isEventLocked } from '@/data/lib/pick-lock';
+import { buildSimulatorPath, simulatorSelectionForFight } from '@/data/lib/simulator-params';
 import { fetchPicksForEvent, fetchEventLeaderboard, getOrCreateCurrentUser, type StoredPick } from '@/data/lib/picks-data';
 import EventOrgTabs from '@/components/ui/events/event-org-tabs';
 import FightCard from '@/components/ui/fights/fight-card';
 import FightRow from '@/components/ui/fights/fight-row';
 import FightPickSection from '@/components/ui/picks/fight-pick-section';
+import SimulateFightLink from '@/components/ui/fights/simulate-fight-link';
 import SectionHeading from '@/components/ui/fx/section-heading';
 import EmptyState from '@/components/ui/shared/empty-state';
 import JsonLd from '@/components/ui/shared/json-ld';
@@ -63,6 +65,14 @@ export default async function Page({ params }: { params: { slug: string } }) {
   const userPicks: Map<number, StoredPick> = userId ? await fetchPicksForEvent(userId, params.slug) : new Map();
 
   const leaderboard = locked ? await fetchEventLeaderboard(params.slug) : [];
+
+  // Upcoming fights only: once the event has started, the ratings no longer
+  // describe an open question. A simulator outage must not take the card down.
+  const simulatorFighters = locked || fights.length === 0 ? [] : await fetchSimulatorFighters().catch(() => []);
+  const simulateHref = (fight: (typeof fights)[number]) => {
+    const selection = simulatorSelectionForFight(simulatorFighters, fight);
+    return selection ? buildSimulatorPath(selection) : null;
+  };
   const siteUrl = getSiteUrl();
 
   return (
@@ -113,6 +123,7 @@ export default async function Page({ params }: { params: { slug: string } }) {
           {mainEvent && (
             <div className="flex flex-col gap-2">
               <FightCard fight={mainEvent} event={event} />
+              <SimulateFightLink href={simulateHref(mainEvent)} />
               <FightPickSection
                 fight={mainEvent}
                 locked={locked}
@@ -129,6 +140,7 @@ export default async function Page({ params }: { params: { slug: string } }) {
                 style={{ animationDelay: `${Math.min(index, 12) * 70}ms` }}
               >
                 <FightRow fight={fight} />
+                <SimulateFightLink href={simulateHref(fight)} />
                 <FightPickSection
                   fight={fight}
                   locked={locked}

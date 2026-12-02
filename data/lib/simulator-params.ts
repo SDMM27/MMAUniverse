@@ -63,3 +63,18 @@ export function matchSimulatorFighter<T extends NamedFighter>(
   const byName = fighters.filter((f) => normalizeName(f.fighter_name) === needle);
   return byName.length === 1 ? byName[0] : null;
 }
+
+/**
+ * The simulator selection for a fight on a card: both corners must be in the
+ * simulator list, distinct, and of the same gender -- otherwise null (the
+ * fight can't be simulated).
+ */
+export function simulatorSelectionForFight<T extends NamedFighter>(
+  fighters: T[],
+  fight: { fighter1: { id: number; name: string | null } | null; fighter2: { id: number; name: string | null } | null },
+): { a: number; b: number } | null {
+  const a = matchSimulatorFighter(fighters, fight.fighter1);
+  const b = matchSimulatorFighter(fighters, fight.fighter2);
+  if (!a || !b || a.fighter_id === b.fighter_id || isWomenClass(a) !== isWomenClass(b)) return null;
+  return { a: a.fighter_id, b: b.fighter_id };
+}
