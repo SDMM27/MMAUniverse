@@ -972,7 +972,8 @@ export async function fetchQualityWinsByFighterId(fighterId: string, limit: numb
 // The data only moves when the GitHub Actions syncs write (daily, every 30
 // minutes on event days, weekly for FightScore), so a few minutes of
 // staleness is invisible; live fight results come from fetchFightsByEvent,
-// which stays uncached. Arguments are part of the cache key.
+// uncached here (the event page caches it for one minute, see page-data.ts).
+// Arguments are part of the cache key.
 const FIVE_MINUTES = 5 * 60;
 const ONE_HOUR = 60 * 60;
 
