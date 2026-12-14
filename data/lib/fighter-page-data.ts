@@ -1,5 +1,13 @@
 import { cache } from 'react';
-import { fetchFighterById, fetchFighterRatingsByFighterId } from '@/data/lib/data';
+import { unstable_cache } from 'next/cache';
+import {
+  fetchFighterById,
+  fetchFighterFightHistory,
+  fetchFighterRankings,
+  fetchFighterRatingsByFighterId,
+  fetchQualityWinsByFighterId,
+} from '@/data/lib/data';
+import { fetchFighterRatingHistory, fetchFighterUfcFightStats } from '@/data/lib/fighter-profile-data';
 import { legacyRedirectSlug } from '@/data/lib/fighter-redirect';
 import { fetchFighterBySlug } from '@/data/lib/fighter-slug-data';
 import { isNumericSlug, slugify } from '@/data/lib/slug';
@@ -8,7 +16,26 @@ import { isNumericSlug, slugify } from '@/data/lib/slug';
 // React's cache() dedupes the calls made while rendering one request, so the
 // fighter is fetched once even though several entry points need it.
 
-export const getFighterRatings = cache((fighterId: string) => fetchFighterRatingsByFighterId(fighterId));
+//
+// The heavy per-fighter reads are also kept in Next's Data Cache for an hour
+// (unstable_cache, keyed by fighter id): every page view, robots included, used
+// to re-download the whole fight history from Neon and burn the monthly
+// transfer quota. Fighter data only changes when the scrapers run, so an hour
+// of staleness is fine. Kept here rather than in data.ts because
+// unstable_cache only works inside the Next runtime, and the tsx scripts import
+// data.ts directly.
+const FIGHTER_CACHE_SECONDS = 60 * 60;
+
+function cachedByFighter<T>(name: string, load: (fighterId: string) => Promise<T>) {
+  return cache(unstable_cache(load, [`fighter-page-${name}-v1`], { revalidate: FIGHTER_CACHE_SECONDS }));
+}
+
+export const getFighterRatings = cachedByFighter('ratings', (id) => fetchFighterRatingsByFighterId(id));
+export const getFighterFightHistory = cachedByFighter('fight-history', (id) => fetchFighterFightHistory(id));
+export const getFighterRankings = cachedByFighter('rankings', (id) => fetchFighterRankings(id));
+export const getFighterQualityWins = cachedByFighter('quality-wins', (id) => fetchQualityWinsByFighterId(id));
+export const getFighterRatingHistory = cachedByFighter('rating-history', (id) => fetchFighterRatingHistory(id));
+export const getFighterUfcFightStats = cachedByFighter('ufc-fight-stats', (id) => fetchFighterUfcFightStats(id));
 
 export type FighterRoute =
   | { kind: 'notFound' }

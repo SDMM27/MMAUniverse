@@ -1,14 +1,20 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { notFound, permanentRedirect } from 'next/navigation';
-import { fetchFighterFightHistory, fetchFighterRankings, fetchQualityWinsByFighterId } from '@/data/lib/data';
-import { getFighterRatings, resolveFighterRoute } from '@/data/lib/fighter-page-data';
+import {
+  getFighterFightHistory,
+  getFighterQualityWins,
+  getFighterRankings,
+  getFighterRatingHistory,
+  getFighterRatings,
+  getFighterUfcFightStats,
+  resolveFighterRoute,
+} from '@/data/lib/fighter-page-data';
 import { OPEN_GRAPH_BASE, fighterMetadataDescription } from '@/data/lib/seo-utils';
 import { getSiteUrl } from '@/data/lib/site-url';
 import { breadcrumbJsonLd, fighterProfileJsonLd } from '@/data/lib/structured-data';
 import { computeFighterStats } from '@/data/lib/fighter-stats';
 import { computeCareerStats } from '@/data/lib/career-stats';
-import { fetchFighterRatingHistory, fetchFighterUfcFightStats } from '@/data/lib/fighter-profile-data';
 import { formatPhysique } from '@/data/lib/fighter-physique';
 import { displayEventName, formatEventDate } from '@/data/lib/event-utils';
 import { ageFromBirthDate } from '@/data/lib/fighter-age';
@@ -57,15 +63,15 @@ export default async function Page({ params }: { params: { slug: string } }) {
   // Every query below takes the resolved numeric id, never the URL segment (a slug).
   const fighterId = String(fighter.id);
 
-  const fights = await fetchFighterFightHistory(fighterId);
-  const rankings = await fetchFighterRankings(fighterId);
+  const fights = await getFighterFightHistory(fighterId);
+  const rankings = await getFighterRankings(fighterId);
   const ratings = await getFighterRatings(fighterId);
   // Quality wins only make sense for a fighter we actually rated -- skip the
   // extra query for one who isn't (not yet matched, or all draws/no-contests).
   const [qualityWins, ratingHistory, ufcFightStats] = await Promise.all([
-    ratings.length > 0 ? fetchQualityWinsByFighterId(fighterId) : Promise.resolve([]),
-    fetchFighterRatingHistory(fighterId),
-    fetchFighterUfcFightStats(fighterId),
+    ratings.length > 0 ? getFighterQualityWins(fighterId) : Promise.resolve([]),
+    getFighterRatingHistory(fighterId),
+    getFighterUfcFightStats(fighterId),
   ]);
   const careerStats = computeCareerStats(ufcFightStats);
   // Prefer a weight-class ranking over Pound-for-Pound for the header pill --
